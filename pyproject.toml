@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyhttptracer"
+authors = [{ email = "tdebize@mail.com" }]
+description = "A simple script to trace HTTP redirects"
+readme = "README.md"
+requires-python = ">=3"
+keywords = ["python", "tls", "http", "redirects", "curl", "cffi", "fingerprint", "trace", "fingerprinting", "spoofing", "ja3", "browser"]
+license = "LGPL-3.0-or-later"
+classifiers = [
+    'Topic :: Security',
+    'Programming Language :: Python :: 3'
+]
+dynamic = ["version", "dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["pyhttptracer/requirements.txt"]}
+version = {attr = "pyhttptracer.pyhttptracer.VERSION"}
+
+[project.urls]
+Homepage = "https://github.com/maaaaz/pyhttptracer"
+
+[project.scripts]
+pyhttptracer = "pyhttptracer.pyhttptracer:main"
