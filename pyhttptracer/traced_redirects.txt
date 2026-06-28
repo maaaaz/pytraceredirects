@@ -1,6 +1,0 @@
-https://httpbingo.org/absolute-redirect/5
-https://httpbingo.org/absolute-redirect/4
-https://httpbingo.org/absolute-redirect/3
-https://httpbingo.org/absolute-redirect/2
-https://httpbingo.org/absolute-redirect/1
-https://httpbingo.org/get
