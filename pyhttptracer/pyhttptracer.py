@@ -4,10 +4,7 @@
 import os
 import sys
 import argparse
-import datetime
-import time
 import functools
-import types
 import concurrent.futures
 from os import path
 from urllib.parse import urlsplit, urljoin, quote
@@ -20,7 +17,7 @@ from w3lib.url import safe_url_string
 import pprint
 
 # Globals
-VERSION = '1.0'
+VERSION = '1.1'
 OUTPUT_FILE = 'traced_redirects.txt'
 DEVICE_DESKTOP = 'desktop'
 DEVICE_MOBILE = 'mobile'
@@ -56,12 +53,12 @@ def find_meta_refresh(res, redirect_chain):
     meta_tag = soup.find('meta', attrs={'http-equiv': 'refresh'})
     if meta_tag:
         # Extract the content attribute of the meta tag
-        meta_content = meta_tag.get('content', '')
+        meta_content = meta_tag.get('content', '').lower()
         if meta_content:
             # Find the URL after the delay time (in the format "5;url=http://example.com")
             if 'url=' in meta_content:
                 # Extract the URL part
-                url_part = meta_content.split('url=')[-1]
+                url_part = meta_content.split('url=')[-1].strip()
                 # Normalize the URL (handle relative URLs)
                 normalized_url = urljoin(res.url, url_part)
                 
@@ -73,33 +70,34 @@ def find_meta_refresh(res, redirect_chain):
         
     return result
 
+def parse_targets(line, targets):
+    line = line.lower().strip()
+    if line:
+        if line.startswith(('http://', 'https://')):
+            if validators.url(line):
+                entry = safe_url_string(line)
+                if validators.url(entry):
+                    targets.append(entry)
+        else:
+            for scheme in ['http://', 'https://']:
+                entry_raw = scheme + line
+                if validators.url(entry_raw):
+                    entry = safe_url_string(entry_raw)
+                    if validators.url(entry):
+                        targets.append(entry)
+    
+    return None
 
 def list_targets(options):
     targets = []
     
     if options.URL != None:
-        if validators.url(options.URL):
-            targets = [options.URL]
-        else:
-            print('[!] The provided value "%s" is not a valid URL' % options.URL)
+        parse_targets(options.URL, targets)
     
     elif options.input_file != None:
         with open(options.input_file,  mode='r', encoding='utf-8') as fd_input:        
             for line in fd_input:
-                line = line.strip()
-                if line:
-                    if line.startswith(('http://', 'https://')):
-                        if validators.url(line):
-                            entry = safe_url_string(line)
-                            if validators.url(entry):
-                                targets.append(entry)
-                    else:
-                        for scheme in ['http://', 'https://']:
-                            entry_raw = scheme + line
-                            if validators.url(entry_raw):
-                                entry = safe_url_string(entry_raw)
-                                if validators.url(entry):
-                                    targets.append(entry)
+                parse_targets(line, targets)
     
     return targets
     
@@ -110,6 +108,7 @@ def trace_redirects(target, mobile, options):
     location = target
     trace_session = requests.Session()
     
+    #############################
     # max number of redirect = 20 
     # https://chromium.googlesource.com/experimental/chromium/src/+/refs/heads/main/net/url_request/url_request.h#111)
     # static constexpr int kMaxRedirects = 20;
@@ -120,14 +119,14 @@ def trace_redirects(target, mobile, options):
     while location and (redirect_number <= max_redirect_number):
         redirect_number = redirect_number + 1
         if redirect_number == max_redirect_number:
-            print('[!] "%s" is abnormally leading to 20 redirects !' % target)
+            print('[!] "%s" is abnormally leading to 20 redirects !\n' % target)
         
         #print('[+] Checking "%s" with UA "%s"' % (location, spoofed_browser))
         try:
             res = trace_session.get(location, impersonate=spoofed_browser, proxies=set_proxies(options), verify=False, allow_redirects=False)
             res_status_code = res.status_code
         except Exception as e:
-            print('[!] Exception while accessing "%s": "%s"' % (location, e))
+            print('[!] Exception while accessing "%s": "%s"\n' % (location, e))
             break
         
         #print(res_status_code)
@@ -165,6 +164,10 @@ def trace_redirects(target, mobile, options):
     
     return redirect_chain
     
+def add_url(link, uniq_urls):
+    if link not in uniq_urls:
+        uniq_urls.append(link)
+    return None
 
 def print_results(fut_tuple, uniq_urls, options):
     target_and_device, chain = fut_tuple
@@ -172,8 +175,7 @@ def print_results(fut_tuple, uniq_urls, options):
     print("[+] %s" % target_and_device) if not(options.no_verbose) else None
     for link_tuple in chain.result():
         method, link = link_tuple
-        if link not in uniq_urls:
-            uniq_urls.append(link)
+        add_url(link, uniq_urls)
         print(f'{method:18}\t-> "{link}"') if not(options.no_verbose) else None
     print() if not(options.no_verbose) else None
     
@@ -194,8 +196,9 @@ def main():
         parser.error('Please specify a valid input file or a valid URL')
         
     targets = list_targets(options)
+    uniq_urls = []
     
-    ## testing
+    ########## testing
     #targets = ['https://site']
     ##########
     futs = []
@@ -203,12 +206,13 @@ def main():
         for target in targets:
             if (options.device == DEVICE_DESKTOP) or (options.device == DEVICE_BOTH):
                 futs.append((('"%s" | %s' % (target, 'desktop')), executor.submit(functools.partial(trace_redirects, target, False, options))))
+                add_url(target, uniq_urls)
             
             if (options.device == DEVICE_MOBILE) or (options.device == DEVICE_BOTH):
                 futs.append((('"%s" | %s' % (target, 'mobile')),  executor.submit(functools.partial(trace_redirects, target, True, options))))
+                add_url(target, uniq_urls)
     
     
-    uniq_urls = []
     for fut_tuple in futs:
         print_results(fut_tuple, uniq_urls, options)
     generate_output(uniq_urls, options)

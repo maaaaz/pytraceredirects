@@ -75,6 +75,7 @@ https://httpbingo.org/get
 
 Changelog
 ---------
+* version 1.1 - 2026-07-04: Fixes
 * version 1.0 - 2026-06-28: First commit
 
 
